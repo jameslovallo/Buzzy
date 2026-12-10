@@ -22,6 +22,21 @@ struct EmbeddedEngine {
 
 static ENGINE: OnceLock<Mutex<Option<EmbeddedEngine>>> = OnceLock::new();
 
+fn init_logging() {
+    #[cfg(target_os = "android")]
+    {
+        use std::sync::Once;
+        static LOGGER: Once = Once::new();
+        LOGGER.call_once(|| {
+            android_logger::init_once(
+                android_logger::Config::default()
+                    .with_max_level(log::LevelFilter::Debug)
+                    .with_tag("buzzy_buttplug"),
+            );
+        });
+    }
+}
+
 fn engine_store() -> &'static Mutex<Option<EmbeddedEngine>> {
     ENGINE.get_or_init(|| Mutex::new(None))
 }
@@ -58,15 +73,19 @@ pub extern "system" fn Java_app_buzzy_NativeButtplug_initialize<'caller>(
     _class: JClass<'caller>,
 ) -> JString<'caller> {
     run_jni(env, |env| {
+        init_logging();
+        log::info!("initialize: requested");
         let mut guard = match engine_store().lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
         if guard.is_some() {
+            log::info!("initialize: engine already running");
             return "{\"ok\":true}".to_owned();
         }
 
         if let Err(error) = platform::init(env) {
+            log::error!("initialize: btleplug platform init failed: {error}");
             return json_error(error);
         }
 
@@ -76,10 +95,14 @@ pub extern "system" fn Java_app_buzzy_NativeButtplug_initialize<'caller>(
             .build()
         {
             Ok(runtime) => runtime,
-            Err(error) => return json_error(error),
+            Err(error) => {
+                log::error!("initialize: tokio runtime creation failed: {error}");
+                return json_error(error);
+            }
         };
 
         let client = runtime.block_on(in_process_client("Buzzy"));
+        log::info!("initialize: embedded Buttplug client ready");
         *guard = Some(EmbeddedEngine { runtime, client });
         "{\"ok\":true}".to_owned()
     })
@@ -91,10 +114,14 @@ pub extern "system" fn Java_app_buzzy_NativeButtplug_startScanning<'caller>(
     _class: JClass<'caller>,
 ) -> JString<'caller> {
     run_jni(env, |_env| {
+        log::info!("startScanning: requested");
         with_engine(|engine| {
-            engine
-                .runtime
-                .block_on(engine.client.start_scanning())
+            let result = engine.runtime.block_on(engine.client.start_scanning());
+            match &result {
+                Ok(()) => log::info!("startScanning: scanning started"),
+                Err(error) => log::error!("startScanning: failed: {error}"),
+            }
+            result
                 .map(|_| "{\"ok\":true}".to_owned())
                 .unwrap_or_else(json_error)
         })
@@ -125,6 +152,17 @@ pub extern "system" fn Java_app_buzzy_NativeButtplug_getDevicesJson<'caller>(
     run_jni(env, |_env| {
         with_engine(|engine| {
             let devices = engine.client.devices();
+            if devices.is_empty() {
+                log::debug!("getDevicesJson: no devices connected");
+            } else {
+                for (index, device) in devices.iter() {
+                    log::info!(
+                        "getDevicesJson: device {index} = {} (vibrate: {})",
+                        device.name(),
+                        device.output_available(OutputType::Vibrate)
+                    );
+                }
+            }
             let values = devices
                 .iter()
                 .map(|(index, device)| {
@@ -148,6 +186,7 @@ pub extern "system" fn Java_app_buzzy_NativeButtplug_setVibration<'caller>(
 ) -> JString<'caller> {
     let intensity = intensity.clamp(0.0, 1.0);
     run_jni(env, |_env| {
+        log::debug!("setVibration: intensity {intensity}");
         with_engine(|engine| {
             let output =
                 ClientDeviceOutputCommand::Vibrate(ClientDeviceCommandValue::Percent(intensity));

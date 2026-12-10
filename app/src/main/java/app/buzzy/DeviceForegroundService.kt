@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +23,7 @@ import kotlinx.coroutines.launch
 class DeviceForegroundService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var monitoringJob: Job? = null
+    private var bleDiagnostics: BleDiagnostics? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -35,16 +37,24 @@ class DeviceForegroundService : Service() {
             return START_NOT_STICKY
         }
         startAsForegroundService()
+        if (bleDiagnostics == null) {
+            bleDiagnostics = BleDiagnostics(this).also { it.start() }
+        }
         if (monitoringJob?.isActive != true) {
             monitoringJob = serviceScope.launch {
                 try {
                     check(hasBluetoothPermissions(this@DeviceForegroundService)) {
                         "Nearby-device permission is required before scanning."
                     }
-                    checkNativeResult(NativeButtplug.initialize())
-                    checkNativeResult(NativeButtplug.startScanning())
+                    val initResult = NativeButtplug.initialize()
+                    Log.i(TAG, "initialize -> $initResult")
+                    checkNativeResult(initResult)
+                    val scanResult = NativeButtplug.startScanning()
+                    Log.i(TAG, "startScanning -> $scanResult")
+                    checkNativeResult(scanResult)
                     while (isActive) {
                         val devices = DeviceHub.refreshDevices()
+                        Log.d(TAG, "refreshDevices -> ${devices.size} device(s) ${devices.map { it.name }}")
                         DeviceHub.update(
                             DeviceState(
                                 active = true,
@@ -57,6 +67,7 @@ class DeviceForegroundService : Service() {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
+                    Log.e(TAG, "Device scanning stopped", error)
                     DeviceHub.update(DeviceState(error = error.message ?: "Unable to scan."))
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
@@ -69,6 +80,8 @@ class DeviceForegroundService : Service() {
     override fun onDestroy() {
         monitoringJob?.cancel()
         serviceScope.cancel()
+        bleDiagnostics?.stop()
+        bleDiagnostics = null
         PatternPlayer.stop()
         val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         cleanupScope.launch {
@@ -118,5 +131,6 @@ class DeviceForegroundService : Service() {
     private companion object {
         const val DEVICE_CHANNEL_ID = "connected_devices"
         const val NOTIFICATION_ID = 7321
+        const val TAG = "BuzzyDevices"
     }
 }
