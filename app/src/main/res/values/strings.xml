@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Buzzy</string>
+    <string name="notification_listener_label">Buzzy notification patterns</string>
+    <string name="device_channel_name">Connected devices</string>
+    <string name="device_channel_description">Keeps Bluetooth device control available for notification patterns.</string>
+    <string name="device_service_notification">Buzzy is ready to react to your opted-in notifications.</string>
+</resources>

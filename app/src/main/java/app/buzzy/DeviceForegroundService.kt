@@ -1,0 +1,122 @@
+package app.buzzy
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+class DeviceForegroundService : Service() {
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var monitoringJob: Job? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!hasBluetoothPermissions(this)) {
+            DeviceHub.update(DeviceState(error = "Nearby-device permission is required before scanning."))
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        startAsForegroundService()
+        if (monitoringJob?.isActive != true) {
+            monitoringJob = serviceScope.launch {
+                try {
+                    check(hasBluetoothPermissions(this@DeviceForegroundService)) {
+                        "Nearby-device permission is required before scanning."
+                    }
+                    checkNativeResult(NativeButtplug.initialize())
+                    checkNativeResult(NativeButtplug.startScanning())
+                    while (isActive) {
+                        val devices = DeviceHub.refreshDevices()
+                        DeviceHub.update(
+                            DeviceState(
+                                active = true,
+                                scanning = true,
+                                devices = devices,
+                            ),
+                        )
+                        delay(1_500)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    DeviceHub.update(DeviceState(error = error.message ?: "Unable to scan."))
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
+            }
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        monitoringJob?.cancel()
+        serviceScope.cancel()
+        PatternPlayer.stop()
+        val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        cleanupScope.launch {
+            runCatching { NativeButtplug.stopAll() }
+            runCatching { NativeButtplug.stopScanning() }
+            runCatching { NativeButtplug.shutdown() }
+            DeviceHub.update(DeviceState())
+            cleanupScope.cancel()
+        }
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun startAsForegroundService() {
+        val notification = NotificationCompat.Builder(this, DEVICE_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(getString(R.string.device_service_notification))
+            .setOngoing(true)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .build()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val channel = NotificationChannel(
+            DEVICE_CHANNEL_ID,
+            getString(R.string.device_channel_name),
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = getString(R.string.device_channel_description)
+        }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+
+    private companion object {
+        const val DEVICE_CHANNEL_ID = "connected_devices"
+        const val NOTIFICATION_ID = 7321
+    }
+}
