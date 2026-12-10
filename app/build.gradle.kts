@@ -98,8 +98,8 @@ android {
         compose = true
     }
 
-    sourceSets["main"].java.srcDir(btleplugJavaOutput)
-    sourceSets["main"].jniLibs.srcDir(nativeOutput)
+    sourceSets["main"].java.srcDir(btleplugJavaOutput.get().asFile)
+    sourceSets["main"].jniLibs.srcDir(nativeOutput.get().asFile)
 
     signingConfigs {
         create("release") {
