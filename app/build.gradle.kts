@@ -30,7 +30,7 @@ val cargoHome = providers.environmentVariable("CARGO_HOME")
 val buildNative by tasks.registering(Exec::class) {
     group = "build"
     description = "Builds the embedded Buttplug server for Android ABIs."
-    workingDir = rootProject.projectDir
+    workingDir = rootProject.file("native")
     commandLine(
         "cargo", "ndk",
         "-t", "arm64-v8a",
@@ -39,7 +39,6 @@ val buildNative by tasks.registering(Exec::class) {
         "-p", "24",
         "-o", nativeOutput.get().asFile.absolutePath,
         "build", "--release",
-        "--manifest-path", rootProject.file("native/Cargo.toml").absolutePath,
     )
     inputs.files(fileTree(rootProject.file("native")) {
         exclude("target/**")

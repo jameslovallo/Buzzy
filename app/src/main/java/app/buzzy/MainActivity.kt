@@ -325,13 +325,14 @@ private fun DeviceCard(device: ConnectedDevice) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            val indicatorColor = MaterialTheme.colorScheme.primary
             Box(
                 Modifier
                     .size(12.dp)
                     .padding(1.dp),
             ) {
                 androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                    drawCircle(MaterialTheme.colorScheme.primary)
+                    drawCircle(indicatorColor)
                 }
             }
         }
