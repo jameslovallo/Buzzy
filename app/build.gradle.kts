@@ -74,6 +74,7 @@ val prepareBtleplugJava by tasks.registering {
 android {
     namespace = "app.buzzy"
     compileSdk = 37
+    compileSdkMinor = 2
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
