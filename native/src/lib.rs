@@ -201,7 +201,7 @@ pub extern "system" fn Java_app_buzzy_NativeButtplug_getDevicesJson<'caller>(
                 log::debug!("getDevicesJson: no devices connected");
             } else {
                 for (index, device) in devices.iter() {
-                    log::info!(
+                    log::debug!(
                         "getDevicesJson: device {index} = {} (vibrate: {})",
                         device.name(),
                         device.output_available(OutputType::Vibrate)
