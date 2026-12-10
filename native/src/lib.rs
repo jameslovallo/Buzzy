@@ -30,8 +30,11 @@ fn run_jni<'caller, F>(mut env: EnvUnowned<'caller>, operation: F) -> JString<'c
 where
     F: FnOnce(&mut Env<'caller>) -> String,
 {
-    env.with_env(|env| env.new_string(operation(env)))
-        .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+    env.with_env(|env| {
+        let value = operation(env);
+        env.new_string(value)
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
 
 fn json_error(message: impl ToString) -> String {
