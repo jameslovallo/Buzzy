@@ -5,8 +5,11 @@ use buttplug_client::{
     ButtplugClient,
     device::{ClientDeviceCommandValue, ClientDeviceOutputCommand},
 };
-use buttplug_client_in_process::in_process_client;
+use buttplug_client_in_process::ButtplugInProcessClientConnectorBuilder;
 use buttplug_core::message::OutputType;
+use buttplug_server::{ButtplugServerBuilder, device::ServerDeviceManagerBuilder};
+use buttplug_server_device_config::load_protocol_configs;
+use buttplug_server_hwmgr_btleplug::BtlePlugCommunicationManagerBuilder;
 use jni::{
     Env, EnvUnowned,
     objects::{JClass, JString},
@@ -67,6 +70,36 @@ fn with_engine(operation: impl FnOnce(&EmbeddedEngine) -> String) -> String {
     }
 }
 
+fn build_client(runtime: &Runtime) -> Result<ButtplugClient, String> {
+    // `in_process_client()` builds its server with an empty device configuration,
+    // which makes every advertisement fail with "No viable protocols". Load the
+    // bundled device config explicitly so devices can actually be identified.
+    let mut config_builder = load_protocol_configs(&None, &None, false)
+        .map_err(|error| format!("failed to load device configuration: {error}"))?;
+    let configuration = config_builder
+        .finish()
+        .map_err(|error| format!("failed to initialize device configuration: {error}"))?;
+
+    let mut device_manager_builder = ServerDeviceManagerBuilder::new(configuration);
+    device_manager_builder.comm_manager(BtlePlugCommunicationManagerBuilder::default());
+    let device_manager = device_manager_builder
+        .finish()
+        .map_err(|error| format!("failed to initialize device manager: {error}"))?;
+
+    let server = ButtplugServerBuilder::new(device_manager)
+        .finish()
+        .map_err(|error| format!("failed to initialize server: {error}"))?;
+    let connector = ButtplugInProcessClientConnectorBuilder::default()
+        .server(server)
+        .finish();
+
+    let client = ButtplugClient::new("Buzzy");
+    runtime
+        .block_on(client.connect(connector))
+        .map_err(|error| format!("failed to connect to in-process server: {error}"))?;
+    Ok(client)
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_buzzy_NativeButtplug_initialize<'caller>(
     env: EnvUnowned<'caller>,
@@ -101,7 +134,13 @@ pub extern "system" fn Java_app_buzzy_NativeButtplug_initialize<'caller>(
             }
         };
 
-        let client = runtime.block_on(in_process_client("Buzzy"));
+        let client = match build_client(&runtime) {
+            Ok(client) => client,
+            Err(error) => {
+                log::error!("initialize: {error}");
+                return json_error(error);
+            }
+        };
         log::info!("initialize: embedded Buttplug client ready");
         *guard = Some(EmbeddedEngine { runtime, client });
         "{\"ok\":true}".to_owned()
