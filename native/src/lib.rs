@@ -74,30 +74,36 @@ fn build_client(runtime: &Runtime) -> Result<ButtplugClient, String> {
     // `in_process_client()` builds its server with an empty device configuration,
     // which makes every advertisement fail with "No viable protocols". Load the
     // bundled device config explicitly so devices can actually be identified.
-    let mut config_builder = load_protocol_configs(&None, &None, false)
-        .map_err(|error| format!("failed to load device configuration: {error}"))?;
-    let configuration = config_builder
-        .finish()
-        .map_err(|error| format!("failed to initialize device configuration: {error}"))?;
+    //
+    // The whole setup runs inside the runtime because registering the BLE
+    // communication manager spawns tasks, which panics outside of a runtime.
+    runtime.block_on(async {
+        let mut config_builder = load_protocol_configs(&None, &None, false)
+            .map_err(|error| format!("failed to load device configuration: {error}"))?;
+        let configuration = config_builder
+            .finish()
+            .map_err(|error| format!("failed to initialize device configuration: {error}"))?;
 
-    let mut device_manager_builder = ServerDeviceManagerBuilder::new(configuration);
-    device_manager_builder.comm_manager(BtlePlugCommunicationManagerBuilder::default());
-    let device_manager = device_manager_builder
-        .finish()
-        .map_err(|error| format!("failed to initialize device manager: {error}"))?;
+        let mut device_manager_builder = ServerDeviceManagerBuilder::new(configuration);
+        device_manager_builder.comm_manager(BtlePlugCommunicationManagerBuilder::default());
+        let device_manager = device_manager_builder
+            .finish()
+            .map_err(|error| format!("failed to initialize device manager: {error}"))?;
 
-    let server = ButtplugServerBuilder::new(device_manager)
-        .finish()
-        .map_err(|error| format!("failed to initialize server: {error}"))?;
-    let connector = ButtplugInProcessClientConnectorBuilder::default()
-        .server(server)
-        .finish();
+        let server = ButtplugServerBuilder::new(device_manager)
+            .finish()
+            .map_err(|error| format!("failed to initialize server: {error}"))?;
+        let connector = ButtplugInProcessClientConnectorBuilder::default()
+            .server(server)
+            .finish();
 
-    let client = ButtplugClient::new("Buzzy");
-    runtime
-        .block_on(client.connect(connector))
-        .map_err(|error| format!("failed to connect to in-process server: {error}"))?;
-    Ok(client)
+        let client = ButtplugClient::new("Buzzy");
+        client
+            .connect(connector)
+            .await
+            .map_err(|error| format!("failed to connect to in-process server: {error}"))?;
+        Ok(client)
+    })
 }
 
 #[unsafe(no_mangle)]
