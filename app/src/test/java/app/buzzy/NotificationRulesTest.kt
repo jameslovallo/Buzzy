@@ -43,6 +43,30 @@ class NotificationRulesTest {
     }
 
     @Test
+    fun availableRuleSourcesAreAlphabeticalFilteredAndExcludeActiveRules() {
+        val activeSender = SenderRuleKey("com.example.alpha", "Zoe")
+        val matchingSender = SenderRuleKey("com.example.alpha", "Alex")
+        val betaSender = SenderRuleKey("com.example.beta", "Amber")
+        val snapshot = RuleSnapshot(
+            seenApps = mapOf(
+                "com.example.beta" to "Beta Chat",
+                "com.example.alpha" to "Alpha Chat",
+            ),
+            seenSenders = setOf(activeSender, matchingSender, betaSender),
+            appRules = mapOf("com.example.beta" to PatternId.PULSE),
+            senderRules = mapOf(activeSender to PatternId.EARTHQUAKE),
+        )
+
+        assertEquals(
+            listOf(
+                RuleSourceGroup("com.example.alpha", "Alpha Chat", true, listOf(matchingSender)),
+                RuleSourceGroup("com.example.beta", "Beta Chat", false, listOf(betaSender)),
+            ),
+            snapshot.availableRuleSources("a"),
+        )
+    }
+
+    @Test
     fun builtInPatternsStayBoundedAndWithinIntensityRange() {
         listOf(PatternId.PULSE, PatternId.EARTHQUAKE).forEach { pattern ->
             val steps = PatternCatalog.steps(pattern)
