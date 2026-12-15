@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,7 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BluetoothConnected
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
@@ -39,16 +39,20 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -193,13 +197,11 @@ private fun HomeScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Buzzy", style = MaterialTheme.typography.headlineLarge)
-
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!notificationAccessGranted) {
                     PermissionCard(
                         icon = Icons.Rounded.NotificationsActive,
@@ -220,25 +222,17 @@ private fun HomeScreen(
                     )
                 }
 
-                Text(
-                    if (deviceState.devices.isEmpty()) "Connect a device" else "Device(s) connected",
-                    style = MaterialTheme.typography.titleLarge,
-                )
                 if (deviceState.error != null) InfoCard(deviceState.error)
                 if (deviceState.devices.isEmpty()) {
-                    Text(
-                        if (deviceState.active) "Scanning for compatible devices…"
-                        else "Connect a compatible device to get started.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                     Button(
                         onClick = onToggleScanning,
                         enabled = nearbyGranted,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(if (deviceState.active) "Stop scanning" else "Connect a device")
+                        Text(if (deviceState.active) "Stop scanning" else "Find devices")
                     }
                 } else {
+                    Text("Device(s) connected", style = MaterialTheme.typography.titleSmall)
                     if (deviceState.devices.size > 1) {
                         InfoCard("Disconnecting any row stops the device session and disconnects all listed devices.")
                     }
@@ -246,61 +240,73 @@ private fun HomeScreen(
                         DeviceRow(device, onDisconnect = { onDisconnectDevice(device) })
                     }
                 }
+            }
+        }
 
-                Spacer(Modifier.height(8.dp))
-                Text("Set rules", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    "Choose apps or senders and the pattern they should use. Only app and sender names appear in search results.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text("Active rules", style = MaterialTheme.typography.titleLarge)
-                if (activeApps.isEmpty() && activeSenders.isEmpty()) {
-                    InfoCard("No rules yet. Add an app or sender below to enable a pattern.")
+        item {
+            Card {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Add an app or sender") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        singleLine = true,
+                    )
+
+                    Text("Active rules", style = MaterialTheme.typography.titleSmall)
+                    if (activeApps.isEmpty() && activeSenders.isEmpty()) {
+                        Text(
+                            "No active rules",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                    } else {
+                        activeApps.forEachIndexed { index, (packageName, pattern) ->
+                            if (index > 0) HorizontalDivider(modifier = Modifier.padding(horizontal = 4.dp))
+                            val appLabel = snapshot.seenApps[packageName] ?: packageName.substringAfterLast('.')
+                            key("app:$packageName") {
+                                PatternRuleRow(
+                                    title = appLabel,
+                                    appLabel = appLabel,
+                                    packageName = packageName,
+                                    selected = pattern,
+                                    allowInherit = false,
+                                    onSelected = { selected ->
+                                        if (selected != null) onAppPatternChange(packageName, selected)
+                                    },
+                                    onRemove = { onAppPatternChange(packageName, PatternId.OFF) },
+                                )
+                            }
+                        }
+
+                        activeSenders.forEachIndexed { index, (senderKey, pattern) ->
+                            if (index > 0 || activeApps.isNotEmpty()) {
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 4.dp))
+                            }
+                            key("sender:${senderKey.packageName}:${senderKey.sender}") {
+                                PatternRuleRow(
+                                    title = senderKey.sender,
+                                    appLabel = snapshot.seenApps[senderKey.packageName] ?: senderKey.packageName,
+                                    packageName = senderKey.packageName,
+                                    selected = pattern,
+                                    allowInherit = true,
+                                    onSelected = { onSenderPatternChange(senderKey, it) },
+                                    onRemove = { onSenderPatternChange(senderKey, null) },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
 
-        items(activeApps, key = { "app:${it.key}" }) { (packageName, pattern) ->
-            PatternRuleRow(
-                title = snapshot.seenApps[packageName] ?: packageName.substringAfterLast('.'),
-                subtitle = "App",
-                packageName = packageName,
-                selected = pattern,
-                allowInherit = false,
-                onSelected = { selected -> if (selected != null) onAppPatternChange(packageName, selected) },
-                onRemove = { onAppPatternChange(packageName, PatternId.OFF) },
-            )
-        }
-
-        items(activeSenders, key = { "sender:${it.key.packageName}:${it.key.sender}" }) { (key, pattern) ->
-            PatternRuleRow(
-                title = key.sender,
-                subtitle = snapshot.seenApps[key.packageName] ?: key.packageName,
-                packageName = key.packageName,
-                selected = pattern,
-                allowInherit = true,
-                onSelected = { onSenderPatternChange(key, it) },
-                onRemove = { onSenderPatternChange(key, null) },
-            )
-        }
-
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Add an app or sender", style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchQueryChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Search apps and senders") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    singleLine = true,
-                )
-            }
-        }
-
-        if (searchQuery.isBlank()) {
-            item { InfoCard("Search to find apps and sender names. Results are grouped by app.") }
-        } else if (sourceGroups.isEmpty()) {
+        if (searchQuery.isNotBlank() && sourceGroups.isEmpty()) {
             item { InfoCard("No available apps or senders match this search.") }
         } else {
             items(sourceGroups, key = { "source:${it.packageName}" }) { group ->
@@ -357,7 +363,7 @@ private fun DeviceRow(device: ConnectedDevice, onDisconnect: () -> Unit) {
 @Composable
 private fun PatternRuleRow(
     title: String,
-    subtitle: String,
+    appLabel: String,
     packageName: String,
     selected: PatternId?,
     allowInherit: Boolean,
@@ -365,29 +371,52 @@ private fun PatternRuleRow(
     onRemove: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val dismissState = rememberSwipeToDismissBoxState()
+    LaunchedEffect(dismissState.currentValue) {
+        if (dismissState.currentValue != SwipeToDismissBoxValue.Settled) onRemove()
+    }
     val choices = if (allowInherit) {
         listOf(null, PatternId.OFF, PatternId.PULSE, PatternId.EARTHQUAKE)
     } else {
         listOf(PatternId.OFF, PatternId.PULSE, PatternId.EARTHQUAKE)
     }
 
-    Card {
+    SwipeToDismissBox(
+        state = dismissState,
+        backgroundContent = {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.errorContainer)
+                    .padding(horizontal = 16.dp),
+                contentAlignment = when (dismissState.dismissDirection) {
+                    SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
+                    else -> Alignment.CenterEnd
+                },
+            ) {
+                Icon(
+                    Icons.Rounded.Delete,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
+        },
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, top = 14.dp, end = 12.dp, bottom = 14.dp),
+                .padding(horizontal = 4.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AppIcon(packageName, subtitle)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            AppIcon(packageName, appLabel)
             Spacer(Modifier.width(8.dp))
+            Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             Box {
-                OutlinedButton(onClick = { expanded = true }) {
-                    Text(selected?.title ?: "Use app")
+                OutlinedButton(
+                    onClick = { expanded = true },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                ) {
+                    Text(selected?.title ?: "Use app", style = MaterialTheme.typography.bodySmall)
                 }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                     choices.forEach { choice ->
@@ -400,9 +429,6 @@ private fun PatternRuleRow(
                         )
                     }
                 }
-            }
-            IconButton(onClick = onRemove) {
-                Icon(Icons.Rounded.Close, contentDescription = "Remove $title rule")
             }
         }
     }
@@ -417,12 +443,12 @@ private fun RuleSourceGroupCard(
     Card {
         Column {
             Row(
-                modifier = Modifier.padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 8.dp),
+                modifier = Modifier.padding(start = 12.dp, top = 10.dp, end = 12.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppIcon(group.packageName, group.appLabel)
                 Spacer(Modifier.width(12.dp))
-                Text(group.appLabel, style = MaterialTheme.typography.titleMedium)
+                Text(group.appLabel, style = MaterialTheme.typography.bodyMedium)
             }
             if (group.includeApp) {
                 SourceChoiceRow(
@@ -458,18 +484,18 @@ private fun SourceChoiceRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (isApp) {
             AppIcon(packageName, title)
         } else {
-            Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(40.dp))
+            Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(32.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.SemiBold)
-            Text(sourceType, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(sourceType, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Icon(Icons.Rounded.Add, contentDescription = "Add $sourceType rule for $title")
     }
@@ -484,9 +510,9 @@ private fun AppIcon(packageName: String, label: String) {
         }.getOrNull()
     }
     if (bitmap == null) {
-        Icon(Icons.Rounded.Apps, contentDescription = "$label app icon", modifier = Modifier.size(40.dp))
+        Icon(Icons.Rounded.Apps, contentDescription = "$label app icon", modifier = Modifier.size(32.dp))
     } else {
-        Image(bitmap = bitmap, contentDescription = "$label app icon", modifier = Modifier.size(40.dp))
+        Image(bitmap = bitmap, contentDescription = "$label app icon", modifier = Modifier.size(32.dp))
     }
 }
 
