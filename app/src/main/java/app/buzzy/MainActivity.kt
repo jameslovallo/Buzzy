@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -59,9 +61,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -410,7 +414,7 @@ private fun PatternRuleRow(
     ) {
         ListItem(
             modifier = Modifier.fillMaxWidth(),
-            leadingContent = { Icon(Icons.Rounded.Apps, contentDescription = "$appLabel app") },
+            leadingContent = { AppIcon(packageName, "$appLabel app") },
             content = { Text(title) },
             trailingContent = {
                 Box {
@@ -445,13 +449,13 @@ private fun RuleSourceGroupCard(
     Card {
         Column {
             ListItem(
-                leadingContent = { Icon(Icons.Rounded.Apps, contentDescription = "${group.appLabel} app") },
+                leadingContent = { AppIcon(group.packageName, "${group.appLabel} app") },
                 content = { Text(group.appLabel) },
             )
             if (group.includeApp) {
                 ListItem(
                     onClick = onAddApp,
-                    leadingContent = { Icon(Icons.Rounded.Apps, contentDescription = "${group.appLabel} app") },
+                    leadingContent = { AppIcon(group.packageName, "${group.appLabel} app") },
                     supportingContent = {
                         Text("App")
                     },
@@ -479,6 +483,25 @@ private fun RuleSourceGroupCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun AppIcon(packageName: String, contentDescription: String) {
+    val context = LocalContext.current
+    val icon = remember(context, packageName) {
+        runCatching {
+            context.packageManager.getApplicationIcon(packageName).toBitmap().asImageBitmap()
+        }.getOrNull()
+    }
+    if (icon != null) {
+        Image(
+            bitmap = icon,
+            contentDescription = contentDescription,
+            modifier = Modifier.size(40.dp),
+        )
+    } else {
+        Icon(Icons.Rounded.Apps, contentDescription = contentDescription)
     }
 }
 
