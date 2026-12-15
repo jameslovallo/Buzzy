@@ -9,8 +9,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -34,18 +31,22 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
+import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -62,11 +63,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -128,7 +127,23 @@ private fun BuzzyApp() {
         hasNotificationListenerAccess(context)
     }
 
-    Scaffold { contentPadding ->
+    Scaffold(
+        bottomBar = {
+            if (deviceState.devices.isEmpty()) {
+                BottomAppBar {
+                    Button(
+                        onClick = {
+                            if (deviceState.active) DeviceHub.stop(context) else DeviceHub.start(context)
+                        },
+                        enabled = nearbyGranted,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (deviceState.active) "Stop scanning" else "Find devices")
+                    }
+                }
+            }
+        },
+    ) { contentPadding ->
         HomeScreen(
             modifier = Modifier.padding(contentPadding),
             snapshot = snapshot,
@@ -147,9 +162,6 @@ private fun BuzzyApp() {
             },
             onOpenNotificationSettings = {
                 context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            },
-            onToggleScanning = {
-                if (deviceState.active) DeviceHub.stop(context) else DeviceHub.start(context)
             },
             onDisconnectDevice = { DeviceHub.stop(context) },
             onAppPatternChange = { packageName, pattern ->
@@ -173,7 +185,6 @@ private fun HomeScreen(
     onSearchQueryChange: (String) -> Unit,
     onRequestPermissions: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
-    onToggleScanning: () -> Unit,
     onDisconnectDevice: (ConnectedDevice) -> Unit,
     onAppPatternChange: (String, PatternId) -> Unit,
     onSenderPatternChange: (SenderRuleKey, PatternId?) -> Unit,
@@ -223,15 +234,7 @@ private fun HomeScreen(
                 }
 
                 if (deviceState.error != null) InfoCard(deviceState.error)
-                if (deviceState.devices.isEmpty()) {
-                    Button(
-                        onClick = onToggleScanning,
-                        enabled = nearbyGranted,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(if (deviceState.active) "Stop scanning" else "Find devices")
-                    }
-                } else {
+                if (deviceState.devices.isNotEmpty()) {
                     Text("Device(s) connected", style = MaterialTheme.typography.titleSmall)
                     if (deviceState.devices.size > 1) {
                         InfoCard("Disconnecting any row stops the device session and disconnects all listed devices.")
@@ -384,53 +387,53 @@ private fun PatternRuleRow(
     SwipeToDismissBox(
         state = dismissState,
         backgroundContent = {
-            Box(
+            Surface(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.errorContainer)
-                    .padding(horizontal = 16.dp),
-                contentAlignment = when (dismissState.dismissDirection) {
-                    SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
-                    else -> Alignment.CenterEnd
-                },
+                    .fillMaxSize(),
+                color = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
             ) {
-                Icon(
-                    Icons.Rounded.Delete,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = when (dismissState.dismissDirection) {
+                        SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
+                        else -> Alignment.CenterEnd
+                    },
+                ) {
+                    Icon(Icons.Rounded.Delete, contentDescription = null)
+                }
             }
         },
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AppIcon(packageName, appLabel)
-            Spacer(Modifier.width(8.dp))
-            Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            Box {
-                OutlinedButton(
-                    onClick = { expanded = true },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                ) {
-                    Text(selected?.title ?: "Use app", style = MaterialTheme.typography.bodySmall)
-                }
-                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    choices.forEach { choice ->
-                        DropdownMenuItem(
-                            text = { Text(choice?.title ?: "Use app rule") },
-                            onClick = {
-                                onSelected(choice)
-                                expanded = false
-                            },
-                        )
+        ListItem(
+            modifier = Modifier.fillMaxWidth(),
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+            leadingContent = { Icon(Icons.Rounded.Apps, contentDescription = "$appLabel app") },
+            content = { Text(title, style = MaterialTheme.typography.bodyMedium) },
+            trailingContent = {
+                Box {
+                    OutlinedButton(
+                        onClick = { expanded = true },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    ) {
+                        Text(selected?.title ?: "Use app", style = MaterialTheme.typography.bodySmall)
+                    }
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        choices.forEach { choice ->
+                            DropdownMenuItem(
+                                text = { Text(choice?.title ?: "Use app rule") },
+                                onClick = {
+                                    onSelected(choice)
+                                    expanded = false
+                                },
+                            )
+                        }
                     }
                 }
-            }
-        }
+            },
+        )
     }
 }
 
@@ -442,77 +445,46 @@ private fun RuleSourceGroupCard(
 ) {
     Card {
         Column {
-            Row(
-                modifier = Modifier.padding(start = 12.dp, top = 10.dp, end = 12.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AppIcon(group.packageName, group.appLabel)
-                Spacer(Modifier.width(12.dp))
-                Text(group.appLabel, style = MaterialTheme.typography.bodyMedium)
-            }
+            ListItem(
+                leadingContent = { Icon(Icons.Rounded.Apps, contentDescription = "${group.appLabel} app") },
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+                content = { Text(group.appLabel, style = MaterialTheme.typography.bodyMedium) },
+            )
             if (group.includeApp) {
-                SourceChoiceRow(
-                    title = group.appLabel,
-                    sourceType = "App",
-                    packageName = group.packageName,
-                    isApp = true,
+                ListItem(
+                    selected = false,
                     onClick = onAddApp,
+                    leadingContent = { Icon(Icons.Rounded.Apps, contentDescription = "${group.appLabel} app") },
+                    supportingContent = {
+                        Text("App", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    },
+                    trailingContent = { Icon(Icons.Rounded.Add, contentDescription = "Add App rule for ${group.appLabel}") },
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+                    content = {
+                        Text(group.appLabel, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    },
                 )
             }
             group.senders.forEach { key ->
-                SourceChoiceRow(
-                    title = key.sender,
-                    sourceType = "Sender",
-                    packageName = key.packageName,
-                    isApp = false,
+                ListItem(
+                    selected = false,
                     onClick = { onAddSender(key) },
+                    leadingContent = {
+                        Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(32.dp))
+                    },
+                    supportingContent = {
+                        Text("Sender", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    },
+                    trailingContent = {
+                        Icon(Icons.Rounded.Add, contentDescription = "Add Sender rule for ${key.sender}")
+                    },
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+                    content = {
+                        Text(key.sender, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    },
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun SourceChoiceRow(
-    title: String,
-    sourceType: String,
-    packageName: String,
-    isApp: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (isApp) {
-            AppIcon(packageName, title)
-        } else {
-            Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(32.dp))
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-            Text(sourceType, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Icon(Icons.Rounded.Add, contentDescription = "Add $sourceType rule for $title")
-    }
-}
-
-@Composable
-private fun AppIcon(packageName: String, label: String) {
-    val context = LocalContext.current
-    val bitmap = remember(packageName, context) {
-        runCatching {
-            context.packageManager.getApplicationIcon(packageName).toBitmap(96, 96).asImageBitmap()
-        }.getOrNull()
-    }
-    if (bitmap == null) {
-        Icon(Icons.Rounded.Apps, contentDescription = "$label app icon", modifier = Modifier.size(32.dp))
-    } else {
-        Image(bitmap = bitmap, contentDescription = "$label app icon", modifier = Modifier.size(32.dp))
     }
 }
 

@@ -67,6 +67,25 @@ val prepareBtleplugJava by tasks.registering {
             from(javaSource)
             into(btleplugJavaOutput)
         }
+
+        val peripheralFile = btleplugJavaOutput.get().asFile
+            .resolve("com/nonpolynomial/btleplug/android/impl/Peripheral.java")
+        val peripheralSource = peripheralFile.readText()
+        val callbackPattern = Regex(
+            "(?m)^([ \\t]*)@Override\\r?\\n[ \\t]*public void onConnectionStateChange\\(" +
+                "BluetoothGatt gatt, int status, int newState\\) \\{",
+        )
+        val callback = callbackPattern.findAll(peripheralSource).lastOrNull()
+        if (callback == null) {
+            throw GradleException("Could not find btleplug's disconnect callback to annotate its permission use.")
+        }
+        val lineEnding = if (callback.value.contains("\r\n")) "\r\n" else "\n"
+        peripheralFile.writeText(
+            peripheralSource.replaceRange(
+                callback.range,
+                "${callback.groupValues[1]}@SuppressLint(\"MissingPermission\")$lineEnding${callback.value}",
+            ),
+        )
     }
 }
 

@@ -3,6 +3,7 @@ package app.buzzy
 import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,11 +32,12 @@ class NotificationAccessService : NotificationListenerService() {
         }
 
         val extras = notification.extras ?: return
-        val sender = Notification.MessagingStyle.Message
-            .getMessagesFromBundleArray(extras.getParcelableArray(Notification.EXTRA_MESSAGES))
-            .asReversed()
-            .firstNotNullOfOrNull { message ->
-                message.sender?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        val sender = NotificationCompat.MessagingStyle
+            .extractMessagingStyleFromNotification(notification)
+            ?.messages
+            ?.asReversed()
+            ?.firstNotNullOfOrNull { message ->
+                message.person?.name?.toString()?.trim()?.takeIf { it.isNotEmpty() }
             }
             ?: extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         val appLabel = applicationLabel(sbn.packageName)
