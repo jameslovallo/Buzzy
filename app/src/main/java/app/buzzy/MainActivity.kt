@@ -34,14 +34,13 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Card
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -261,8 +260,7 @@ private fun HomeScreen(
                         modifier = Modifier.padding(vertical = 4.dp),
                     )
                 } else {
-                    activeApps.forEachIndexed { index, (packageName, pattern) ->
-                        if (index > 0) HorizontalDivider(modifier = Modifier.padding(horizontal = 4.dp))
+                    activeApps.forEach { (packageName, pattern) ->
                         val appLabel = snapshot.seenApps[packageName] ?: packageName.substringAfterLast('.')
                         key("app:$packageName") {
                             PatternRuleRow(
@@ -279,10 +277,7 @@ private fun HomeScreen(
                         }
                     }
 
-                    activeSenders.forEachIndexed { index, (senderKey, pattern) ->
-                        if (index > 0 || activeApps.isNotEmpty()) {
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 4.dp))
-                        }
+                    activeSenders.forEach { (senderKey, pattern) ->
                         key("sender:${senderKey.packageName}:${senderKey.sender}") {
                             PatternRuleRow(
                                 title = senderKey.sender,
@@ -374,7 +369,7 @@ private fun PatternRuleRow(
     onSelected: (PatternId?) -> Unit,
     onRemove: () -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var patternSheetVisible by remember { mutableStateOf(false) }
     val dismissState = rememberSwipeToDismissBoxState()
     LaunchedEffect(dismissState.currentValue) {
         if (dismissState.currentValue != SwipeToDismissBoxValue.Settled) onRemove()
@@ -426,30 +421,41 @@ private fun PatternRuleRow(
         },
     ) {
         ListItem(
+            onClick = { patternSheetVisible = true },
             modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 0.dp),
             leadingContent = { AppIcon(packageName, "$appLabel app") },
             content = { Text(title) },
-            trailingContent = {
-                Box {
-                    OutlinedButton(
-                        onClick = { expanded = true },
-                    ) {
-                        Text(selected?.title ?: "Use app")
-                    }
-                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        choices.forEach { choice ->
-                            DropdownMenuItem(
-                                text = { Text(choice?.title ?: "Use app rule") },
-                                onClick = {
-                                    onSelected(choice)
-                                    expanded = false
-                                },
-                            )
-                        }
-                    }
-                }
-            },
+            supportingContent = { Text(selected?.title ?: "Use app rule") },
         )
+    }
+
+    if (patternSheetVisible) {
+        ModalBottomSheet(onDismissRequest = { patternSheetVisible = false }) {
+            Column(modifier = Modifier.padding(bottom = 16.dp)) {
+                Text(
+                    "Choose a pattern",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                )
+                choices.forEach { choice ->
+                    ListItem(
+                        onClick = {
+                            onSelected(choice)
+                            patternSheetVisible = false
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        content = { Text(choice?.title ?: "Use app rule") },
+                        supportingContent = {
+                            Text(choice?.description ?: "Use the app's selected pattern")
+                        },
+                        trailingContent = {
+                            RadioButton(selected = choice == selected, onClick = null)
+                        },
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -511,7 +517,7 @@ private fun AppIcon(packageName: String, contentDescription: String) {
         Image(
             bitmap = icon,
             contentDescription = contentDescription,
-            modifier = Modifier.size(40.dp),
+            modifier = Modifier.size(32.dp),
         )
     } else {
         Icon(Icons.Rounded.Apps, contentDescription = contentDescription)
