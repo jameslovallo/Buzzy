@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,13 +32,11 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -64,7 +61,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -131,14 +127,20 @@ private fun BuzzyApp() {
         bottomBar = {
             if (deviceState.devices.isEmpty()) {
                 BottomAppBar {
-                    Button(
-                        onClick = {
-                            if (deviceState.active) DeviceHub.stop(context) else DeviceHub.start(context)
-                        },
-                        enabled = nearbyGranted,
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
                     ) {
-                        Text(if (deviceState.active) "Stop scanning" else "Find devices")
+                        Button(
+                            onClick = {
+                                if (deviceState.active) DeviceHub.stop(context) else DeviceHub.start(context)
+                            },
+                            enabled = nearbyGranted,
+                        ) {
+                            Icon(Icons.Rounded.Search, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (deviceState.active) "Stop scanning" else "Find devices")
+                        }
                     }
                 }
             }
@@ -235,7 +237,7 @@ private fun HomeScreen(
 
                 if (deviceState.error != null) InfoCard(deviceState.error)
                 if (deviceState.devices.isNotEmpty()) {
-                    Text("Device(s) connected", style = MaterialTheme.typography.titleSmall)
+                    Text("Device(s) connected")
                     if (deviceState.devices.size > 1) {
                         InfoCard("Disconnecting any row stops the device session and disconnects all listed devices.")
                     }
@@ -247,66 +249,61 @@ private fun HomeScreen(
         }
 
         item {
-            Card {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchQueryChange,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Add an app or sender") },
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                        singleLine = true,
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Active rules")
+                if (activeApps.isEmpty() && activeSenders.isEmpty()) {
+                    Text(
+                        "No active rules",
+                        modifier = Modifier.padding(vertical = 4.dp),
                     )
-
-                    Text("Active rules", style = MaterialTheme.typography.titleSmall)
-                    if (activeApps.isEmpty() && activeSenders.isEmpty()) {
-                        Text(
-                            "No active rules",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 4.dp),
-                        )
-                    } else {
-                        activeApps.forEachIndexed { index, (packageName, pattern) ->
-                            if (index > 0) HorizontalDivider(modifier = Modifier.padding(horizontal = 4.dp))
-                            val appLabel = snapshot.seenApps[packageName] ?: packageName.substringAfterLast('.')
-                            key("app:$packageName") {
-                                PatternRuleRow(
-                                    title = appLabel,
-                                    appLabel = appLabel,
-                                    packageName = packageName,
-                                    selected = pattern,
-                                    allowInherit = false,
-                                    onSelected = { selected ->
-                                        if (selected != null) onAppPatternChange(packageName, selected)
-                                    },
-                                    onRemove = { onAppPatternChange(packageName, PatternId.OFF) },
-                                )
-                            }
+                } else {
+                    activeApps.forEachIndexed { index, (packageName, pattern) ->
+                        if (index > 0) HorizontalDivider(modifier = Modifier.padding(horizontal = 4.dp))
+                        val appLabel = snapshot.seenApps[packageName] ?: packageName.substringAfterLast('.')
+                        key("app:$packageName") {
+                            PatternRuleRow(
+                                title = appLabel,
+                                appLabel = appLabel,
+                                packageName = packageName,
+                                selected = pattern,
+                                allowInherit = false,
+                                onSelected = { selected ->
+                                    if (selected != null) onAppPatternChange(packageName, selected)
+                                },
+                                onRemove = { onAppPatternChange(packageName, PatternId.OFF) },
+                            )
                         }
+                    }
 
-                        activeSenders.forEachIndexed { index, (senderKey, pattern) ->
-                            if (index > 0 || activeApps.isNotEmpty()) {
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 4.dp))
-                            }
-                            key("sender:${senderKey.packageName}:${senderKey.sender}") {
-                                PatternRuleRow(
-                                    title = senderKey.sender,
-                                    appLabel = snapshot.seenApps[senderKey.packageName] ?: senderKey.packageName,
-                                    packageName = senderKey.packageName,
-                                    selected = pattern,
-                                    allowInherit = true,
-                                    onSelected = { onSenderPatternChange(senderKey, it) },
-                                    onRemove = { onSenderPatternChange(senderKey, null) },
-                                )
-                            }
+                    activeSenders.forEachIndexed { index, (senderKey, pattern) ->
+                        if (index > 0 || activeApps.isNotEmpty()) {
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 4.dp))
+                        }
+                        key("sender:${senderKey.packageName}:${senderKey.sender}") {
+                            PatternRuleRow(
+                                title = senderKey.sender,
+                                appLabel = snapshot.seenApps[senderKey.packageName] ?: senderKey.packageName,
+                                packageName = senderKey.packageName,
+                                selected = pattern,
+                                allowInherit = true,
+                                onSelected = { onSenderPatternChange(senderKey, it) },
+                                onRemove = { onSenderPatternChange(senderKey, null) },
+                            )
                         }
                     }
                 }
             }
+        }
+
+        item {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Add a rule") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                singleLine = true,
+            )
         }
 
         if (searchQuery.isNotBlank() && sourceGroups.isEmpty()) {
@@ -331,14 +328,14 @@ private fun PermissionCard(
     action: String,
     onClick: () -> Unit,
 ) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+    Card {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon, contentDescription = null)
                 Spacer(Modifier.width(10.dp))
-                Text(title, style = MaterialTheme.typography.titleLarge)
+                Text(title)
             }
-            Text(body, color = MaterialTheme.colorScheme.onTertiaryContainer)
+            Text(body)
             OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
                 Text(action)
             }
@@ -357,7 +354,7 @@ private fun DeviceRow(device: ConnectedDevice, onDisconnect: () -> Unit) {
         ) {
             Icon(Icons.Rounded.BluetoothConnected, contentDescription = null)
             Spacer(Modifier.width(12.dp))
-            Text(device.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text(device.name, modifier = Modifier.weight(1f))
             OutlinedButton(onClick = onDisconnect) { Text("Disconnect") }
         }
     }
@@ -387,11 +384,15 @@ private fun PatternRuleRow(
     SwipeToDismissBox(
         state = dismissState,
         backgroundContent = {
+            val isDismissing = dismissState.dismissDirection != SwipeToDismissBoxValue.Settled
             Surface(
                 modifier = Modifier
                     .fillMaxSize(),
-                color = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                color = if (isDismissing) {
+                    MaterialTheme.colorScheme.errorContainer
+                } else {
+                    MaterialTheme.colorScheme.surface
+                },
             ) {
                 Box(
                     modifier = Modifier
@@ -409,16 +410,14 @@ private fun PatternRuleRow(
     ) {
         ListItem(
             modifier = Modifier.fillMaxWidth(),
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
             leadingContent = { Icon(Icons.Rounded.Apps, contentDescription = "$appLabel app") },
-            content = { Text(title, style = MaterialTheme.typography.bodyMedium) },
+            content = { Text(title) },
             trailingContent = {
                 Box {
                     OutlinedButton(
                         onClick = { expanded = true },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                     ) {
-                        Text(selected?.title ?: "Use app", style = MaterialTheme.typography.bodySmall)
+                        Text(selected?.title ?: "Use app")
                     }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         choices.forEach { choice ->
@@ -447,40 +446,35 @@ private fun RuleSourceGroupCard(
         Column {
             ListItem(
                 leadingContent = { Icon(Icons.Rounded.Apps, contentDescription = "${group.appLabel} app") },
-                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-                content = { Text(group.appLabel, style = MaterialTheme.typography.bodyMedium) },
+                content = { Text(group.appLabel) },
             )
             if (group.includeApp) {
                 ListItem(
-                    selected = false,
                     onClick = onAddApp,
                     leadingContent = { Icon(Icons.Rounded.Apps, contentDescription = "${group.appLabel} app") },
                     supportingContent = {
-                        Text("App", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("App")
                     },
                     trailingContent = { Icon(Icons.Rounded.Add, contentDescription = "Add App rule for ${group.appLabel}") },
-                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
                     content = {
-                        Text(group.appLabel, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text(group.appLabel)
                     },
                 )
             }
             group.senders.forEach { key ->
                 ListItem(
-                    selected = false,
                     onClick = { onAddSender(key) },
                     leadingContent = {
-                        Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(32.dp))
+                        Icon(Icons.Rounded.Person, contentDescription = null)
                     },
                     supportingContent = {
-                        Text("Sender", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Sender")
                     },
                     trailingContent = {
                         Icon(Icons.Rounded.Add, contentDescription = "Add Sender rule for ${key.sender}")
                     },
-                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
                     content = {
-                        Text(key.sender, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text(key.sender)
                     },
                 )
             }
@@ -490,11 +484,10 @@ private fun RuleSourceGroupCard(
 
 @Composable
 private fun InfoCard(message: String) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+    Card {
         Text(
             message,
             modifier = Modifier.padding(18.dp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

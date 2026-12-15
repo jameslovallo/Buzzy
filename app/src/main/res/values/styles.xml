@@ -1,6 +1,4 @@
 <resources>
     <style name="Theme.Buzzy" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#625B71</item>
     </style>
 </resources>
