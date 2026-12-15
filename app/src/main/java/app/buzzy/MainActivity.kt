@@ -380,9 +380,22 @@ private fun PatternRuleRow(
         if (dismissState.currentValue != SwipeToDismissBoxValue.Settled) onRemove()
     }
     val choices = if (allowInherit) {
-        listOf(null, PatternId.OFF, PatternId.PULSE, PatternId.EARTHQUAKE)
+        listOf(
+            null,
+            PatternId.OFF,
+            PatternId.PULSE,
+            PatternId.WAVE,
+            PatternId.FIREWORKS,
+            PatternId.EARTHQUAKE,
+        )
     } else {
-        listOf(PatternId.OFF, PatternId.PULSE, PatternId.EARTHQUAKE)
+        listOf(
+            PatternId.OFF,
+            PatternId.PULSE,
+            PatternId.WAVE,
+            PatternId.FIREWORKS,
+            PatternId.EARTHQUAKE,
+        )
     }
 
     SwipeToDismissBox(

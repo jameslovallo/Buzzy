@@ -67,13 +67,47 @@ class NotificationRulesTest {
     }
 
     @Test
-    fun builtInPatternsStayBoundedAndWithinIntensityRange() {
-        listOf(PatternId.PULSE, PatternId.EARTHQUAKE).forEach { pattern ->
-            val steps = PatternCatalog.steps(pattern)
+    fun builtInPatternsStayBoundedAndWithinPositionRange() {
+        listOf(PatternId.PULSE, PatternId.WAVE, PatternId.FIREWORKS, PatternId.EARTHQUAKE).forEach { pattern ->
+            val actions = PatternCatalog.actions(pattern)
 
-            assertEquals(true, steps.isNotEmpty())
-            assertEquals(true, steps.all { it.intensity in 0f..1f && it.durationMillis in 1L..1_000L })
-            assertEquals(true, PatternCatalog.totalDurationMillis(pattern) <= 5_000)
+            assertEquals(0L, actions.first().atMillis)
+            assertEquals(4_000L, PatternCatalog.totalDurationMillis(pattern))
+            assertEquals(4_000L, actions.last().atMillis)
+            assertEquals(true, actions.zipWithNext().all { (start, end) -> start.atMillis < end.atMillis })
+            assertEquals(true, actions.all { it.position in 0..100 })
         }
+    }
+
+    @Test
+    fun waveInterpolatesBetweenSuppliedActionPoints() {
+        assertEquals(35f, PatternCatalog.positionAt(PatternId.WAVE, 0), 0.001f)
+        assertEquals(76.5f, PatternCatalog.positionAt(PatternId.WAVE, 375), 0.001f)
+        assertEquals(35f, PatternCatalog.positionAt(PatternId.WAVE, 4_000), 0.001f)
+    }
+
+    @Test
+    fun patternSamplesPreserveActionTimesAndAvoidTightIntervals() {
+        val patterns = listOf(PatternId.PULSE, PatternId.WAVE, PatternId.FIREWORKS, PatternId.EARTHQUAKE)
+        patterns.forEach { pattern ->
+            val actions = PatternCatalog.actions(pattern)
+            val samples = PatternCatalog.samples(pattern)
+
+            val sampledTimes = samples.map(PatternSample::atMillis)
+            val actionTimes = actions.map(PatternAction::atMillis)
+            assertEquals(true, sampledTimes.containsAll(actionTimes))
+            assertEquals(
+                true,
+                samples.zipWithNext().all { (start, end) -> end.atMillis - start.atMillis in 30L..50L },
+            )
+        }
+    }
+
+    @Test
+    fun allFourRequestedPatternsAreAvailable() {
+        assertEquals(
+            listOf(PatternId.PULSE, PatternId.WAVE, PatternId.FIREWORKS, PatternId.EARTHQUAKE),
+            PatternId.entries.filter { it != PatternId.OFF },
+        )
     }
 }

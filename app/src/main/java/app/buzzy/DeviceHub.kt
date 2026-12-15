@@ -82,13 +82,12 @@ object PatternPlayer {
                 playbackMutex.withLock {
                     try {
                         checkNativeResult(NativeButtplug.initialize())
-                        PatternCatalog.steps(pattern).forEach { step ->
-                            if (step.intensity == 0f) {
-                                checkNativeResult(NativeButtplug.stopAll())
-                            } else {
-                                checkNativeResult(NativeButtplug.setVibration(step.intensity.toDouble()))
-                            }
-                            delay(step.durationMillis)
+                        val samples = PatternCatalog.samples(pattern)
+                        for (index in 0 until samples.lastIndex) {
+                            val sample = samples[index]
+                            val intensity = sample.position / 100f
+                            checkNativeResult(NativeButtplug.setVibration(intensity.toDouble()))
+                            delay(samples[index + 1].atMillis - sample.atMillis)
                         }
                     } catch (_: Exception) {
                         // A missing connection or a rejected device command should not crash the listener.

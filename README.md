@@ -23,7 +23,7 @@ The connected-device foreground service keeps the embedded engine active while s
 
 ## Patterns
 
-Pulse and Earthquake are built-in, bounded vibration sequences. They are named after familiar Lovense presets; their step timings are local app definitions, not copied vendor firmware or a claim of exact preset parity. No notification is sent to a device unless its app or sender rule is explicitly enabled.
+Pulse, Wave, Fireworks, and Earthquake are built-in, bounded four-second vibration patterns defined by timestamped positions. The app interpolates between their local action points; the patterns are not copied vendor firmware or a claim of exact preset parity. No notification is sent to a device unless its app or sender rule is explicitly enabled.
 
 ## Native libraries
 
