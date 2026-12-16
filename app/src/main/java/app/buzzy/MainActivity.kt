@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BluetoothConnected
+import androidx.compose.material.icons.rounded.BluetoothDisabled
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
@@ -36,6 +37,7 @@ import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -64,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
@@ -93,6 +96,7 @@ private fun BuzzyApp() {
     val deviceState by DeviceHub.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var addRuleSheetVisible by rememberSaveable { mutableStateOf(false) }
     var permissionRefresh by remember { mutableIntStateOf(0) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -129,22 +133,44 @@ private fun BuzzyApp() {
 
     Scaffold(
         bottomBar = {
-            if (deviceState.devices.isEmpty()) {
-                BottomAppBar {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
+            BottomAppBar {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val connectedDevice = deviceState.devices.firstOrNull()
+                    if (connectedDevice == null) {
                         Button(
-                            onClick = {
-                                if (deviceState.active) DeviceHub.stop(context) else DeviceHub.start(context)
-                            },
+                            onClick = { DeviceHub.start(context) },
+                            modifier = Modifier.weight(1f),
                             enabled = nearbyGranted,
                         ) {
-                            Icon(Icons.Rounded.Search, contentDescription = null)
+                            Icon(Icons.Rounded.BluetoothConnected, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(if (deviceState.active) "Stop scanning" else "Find devices")
+                            Text("Pair a device")
                         }
+                    } else {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                connectedDevice.name,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            IconButton(onClick = { DeviceHub.stop(context) }) {
+                                Icon(
+                                    Icons.Rounded.BluetoothDisabled,
+                                    contentDescription = "Disconnect ${connectedDevice.name}",
+                                )
+                            }
+                        }
+                    }
+                    IconButton(onClick = { addRuleSheetVisible = true }) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Add a rule")
                     }
                 }
             }
@@ -158,6 +184,8 @@ private fun BuzzyApp() {
             notificationAccessGranted = notificationAccessGranted,
             searchQuery = searchQuery,
             onSearchQueryChange = { searchQuery = it },
+            addRuleSheetVisible = addRuleSheetVisible,
+            onDismissAddRuleSheet = { addRuleSheetVisible = false },
             onRequestPermissions = {
                 val missing = requestedRuntimePermissions().filter { permission ->
                     androidx.core.content.ContextCompat.checkSelfPermission(context, permission) !=
@@ -169,7 +197,6 @@ private fun BuzzyApp() {
             onOpenNotificationSettings = {
                 context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             },
-            onDisconnectDevice = { DeviceHub.stop(context) },
             onAppPatternChange = { packageName, pattern ->
                 scope.launch { preferences.setAppPattern(packageName, pattern) }
             },
@@ -180,6 +207,7 @@ private fun BuzzyApp() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeScreen(
     modifier: Modifier = Modifier,
@@ -189,9 +217,10 @@ private fun HomeScreen(
     notificationAccessGranted: Boolean,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
+    addRuleSheetVisible: Boolean,
+    onDismissAddRuleSheet: () -> Unit,
     onRequestPermissions: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
-    onDisconnectDevice: (ConnectedDevice) -> Unit,
     onAppPatternChange: (String, PatternId) -> Unit,
     onSenderPatternChange: (SenderRuleKey, PatternId?) -> Unit,
 ) {
@@ -218,6 +247,14 @@ private fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
+            Text(
+                "Active rules",
+                style = MaterialTheme.typography.headlineLarge,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+        }
+
+        item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!notificationAccessGranted) {
                     PermissionCard(
@@ -240,21 +277,11 @@ private fun HomeScreen(
                 }
 
                 if (deviceState.error != null) InfoCard(deviceState.error)
-                if (deviceState.devices.isNotEmpty()) {
-                    Text("Device(s) connected")
-                    if (deviceState.devices.size > 1) {
-                        InfoCard("Disconnecting any row stops the device session and disconnects all listed devices.")
-                    }
-                    deviceState.devices.forEach { device ->
-                        DeviceRow(device, onDisconnect = { onDisconnectDevice(device) })
-                    }
-                }
             }
         }
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Active rules")
                 if (activeApps.isEmpty() && activeSenders.isEmpty()) {
                     Text(
                         "No active rules",
@@ -294,27 +321,37 @@ private fun HomeScreen(
                 }
             }
         }
+    }
 
-        item {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = onSearchQueryChange,
+    if (addRuleSheetVisible) {
+        ModalBottomSheet(onDismissRequest = onDismissAddRuleSheet) {
+            LazyColumn(
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Add a rule") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                singleLine = true,
-            )
-        }
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Add a rule") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        singleLine = true,
+                    )
+                }
 
-        if (searchQuery.isNotBlank() && sourceGroups.isEmpty()) {
-            item { InfoCard("No available apps or senders match this search.") }
-        } else {
-            items(sourceGroups, key = { "source:${it.packageName}" }) { group ->
-                RuleSourceGroupCard(
-                    group = group,
-                    onAddApp = { onAppPatternChange(group.packageName, PatternId.PULSE) },
-                    onAddSender = { onSenderPatternChange(it, PatternId.PULSE) },
-                )
+                if (searchQuery.isNotBlank() && sourceGroups.isEmpty()) {
+                    item { InfoCard("No available apps or senders match this search.") }
+                } else {
+                    items(sourceGroups, key = { "source:${it.packageName}" }) { group ->
+                        RuleSourceGroupCard(
+                            group = group,
+                            onAddApp = { onAppPatternChange(group.packageName, PatternId.PULSE) },
+                            onAddSender = { onSenderPatternChange(it, PatternId.PULSE) },
+                        )
+                    }
+                }
             }
         }
     }
@@ -339,23 +376,6 @@ private fun PermissionCard(
             OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
                 Text(action)
             }
-        }
-    }
-}
-
-@Composable
-private fun DeviceRow(device: ConnectedDevice, onDisconnect: () -> Unit) {
-    Card {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Rounded.BluetoothConnected, contentDescription = null)
-            Spacer(Modifier.width(12.dp))
-            Text(device.name, modifier = Modifier.weight(1f))
-            OutlinedButton(onClick = onDisconnect) { Text("Disconnect") }
         }
     }
 }
