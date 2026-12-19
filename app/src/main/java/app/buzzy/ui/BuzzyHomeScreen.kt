@@ -25,7 +25,6 @@ import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BluetoothConnected
 import androidx.compose.material.icons.rounded.BluetoothDisabled
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
@@ -54,16 +53,23 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxState
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -606,29 +612,36 @@ private fun AppRulesCard(
     onRemoveApp: () -> Unit,
     onRemoveSender: (SenderPattern) -> Unit,
 ) {
-    val ruleCount = (if (group.appPattern != null) 1 else 0) + group.senders.size
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
     ) {
         Column {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            SwipeToDismissRow(
+                canRemove = group.appPattern != null,
+                onRemove = onRemoveApp,
             ) {
-                AppIcon(packageName = group.packageName, size = 40.dp)
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onEditApp)
+                        .heightIn(min = 64.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppIcon(packageName = group.packageName, size = 40.dp)
+                    Spacer(Modifier.width(12.dp))
                     Text(
                         group.appLabel,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
-                    Text(
-                        "$ruleCount ${if (ruleCount == 1) "rule" else "rules"}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Spacer(Modifier.width(12.dp))
+                    PatternPreview(
+                        pattern = group.appPattern ?: PatternId.OFF,
+                        modifier = Modifier.size(width = 56.dp, height = 32.dp),
                     )
                 }
             }
@@ -638,28 +651,75 @@ private fun AppRulesCard(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
             )
 
-            RuleRow(
-                pattern = group.appPattern ?: PatternId.OFF,
-                title = "All notifications",
-                supporting = appRuleSupporting(group),
-                onClick = onEditApp,
-                onRemove = if (group.appPattern != null) onRemoveApp else null,
-            )
-
             group.senders.forEach { sender ->
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                )
-                RuleRow(
-                    pattern = sender.pattern,
-                    title = sender.sender,
-                    supporting = senderSupporting(group, sender),
-                    onClick = { onEditSender(sender) },
-                    onRemove = { onRemoveSender(sender) },
-                )
+                key(sender.sender) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                    )
+                    RuleRow(
+                        pattern = sender.pattern,
+                        title = sender.sender,
+                        supporting = senderSupporting(group, sender),
+                        onClick = { onEditSender(sender) },
+                        onRemove = { onRemoveSender(sender) },
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun SwipeToDismissRow(
+    canRemove: Boolean,
+    onRemove: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val currentOnRemove by rememberUpdatedState(onRemove)
+    val currentCanRemove by rememberUpdatedState(canRemove)
+    val state: SwipeToDismissBoxState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart && currentCanRemove) {
+                currentOnRemove()
+                true
+            } else {
+                false
+            }
+        },
+    )
+
+    // If the rule still exists after a swipe, bring the row back.
+    LaunchedEffect(state.currentValue, canRemove) {
+        if (state.currentValue == SwipeToDismissBoxValue.EndToStart && !canRemove) {
+            state.reset()
+        }
+    }
+
+    SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = false,
+        enableDismissFromEndToStart = canRemove,
+        backgroundContent = { SwipeDeleteBackground() },
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun SwipeDeleteBackground() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.errorContainer)
+            .padding(horizontal = 20.dp),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Icon(
+            Icons.Rounded.Delete,
+            contentDescription = "Delete rule",
+            tint = MaterialTheme.colorScheme.onErrorContainer,
+        )
     }
 }
 
@@ -669,81 +729,37 @@ private fun RuleRow(
     title: String,
     supporting: String,
     onClick: () -> Unit,
-    onRemove: (() -> Unit)?,
+    onRemove: () -> Unit,
 ) {
-    var menuExpanded by remember { mutableStateOf(false) }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PatternPreview(
-            pattern = pattern,
-            modifier = Modifier.size(width = 56.dp, height = 32.dp),
-        )
-        Spacer(Modifier.width(16.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                supporting,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (onRemove != null) {
-            Box {
-                IconButton(onClick = { menuExpanded = true }) {
-                    Icon(
-                        Icons.Rounded.MoreVert,
-                        contentDescription = "More options for $title",
-                    )
-                }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Change pattern") },
-                        leadingIcon = {
-                            Icon(Icons.Rounded.Edit, contentDescription = null)
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onClick()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                "Remove rule",
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Rounded.Delete,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onRemove()
-                        },
-                    )
-                }
+    SwipeToDismissRow(canRemove = true, onRemove = onRemove) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    supporting,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
+            Spacer(Modifier.width(16.dp))
+            PatternPreview(
+                pattern = pattern,
+                modifier = Modifier.size(width = 56.dp, height = 32.dp),
+            )
         }
     }
 }
@@ -821,16 +837,6 @@ private fun PrivacyNote() {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-private fun appRuleSupporting(group: AppRuleGroup): String {
-    val pattern = group.appPattern
-    return when {
-        pattern == null && group.senders.isNotEmpty() -> "Off · Only sender rules vibrate"
-        pattern == null -> "Off · No vibration"
-        group.senders.isEmpty() -> "${pattern.title} · Every notification"
-        else -> "${pattern.title} · App default"
     }
 }
 

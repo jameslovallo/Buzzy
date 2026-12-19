@@ -28,7 +28,7 @@ import app.buzzy.PatternId
 
 /**
  * A tiny waveform of a vibration pattern. The shape of each pattern is the fastest way for
- * someone to recognise it, so it replaces generic leading icons in rule rows.
+ * someone to recognise it, so it replaces generic icons at the end of rule rows.
  */
 @Composable
 internal fun PatternWaveform(
