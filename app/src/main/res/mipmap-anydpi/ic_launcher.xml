@@ -9,10 +9,10 @@
         android:fillColor="#FFFFFFFF"
         android:pathData="M0,0h108v108h-108z" />
     <group
-        android:scaleX="2.0625"
-        android:scaleY="2.0625"
-        android:translateX="29.25"
-        android:translateY="29.25">
+        android:scaleX="2.475"
+        android:scaleY="2.475"
+        android:translateX="24.3"
+        android:translateY="24.3">
         <path
             android:pathData="M12,2C9,7 4,9 4,14C4,16 6,18 8,18C9,18 10,18 11,17C11,17 11.32,19 9,22H15C13,19 13,17 13,17C14,18 15,18 16,18C18,18 20,16 20,14C20,9 15,7 12,2Z">
             <aapt:attr name="android:fillColor">
