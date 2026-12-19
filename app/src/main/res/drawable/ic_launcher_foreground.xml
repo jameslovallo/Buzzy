@@ -1,16 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Buzzy icon drawn with the shared purple gradient
+         (135-degree downward: top-left to bottom-right). -->
     <group
         android:scaleX="2.0625"
         android:scaleY="2.0625"
         android:translateX="29.25"
         android:translateY="29.25">
         <path
-            android:fillColor="@color/ic_launcher_foreground_color"
-            android:pathData="M12,2C9,7 4,9 4,14C4,16 6,18 8,18C9,18 10,18 11,17C11,17 11.32,19 9,22H15C13,19 13,17 13,17C14,18 15,18 16,18C18,18 20,16 20,14C20,9 15,7 12,2Z" />
+            android:pathData="M12,2C9,7 4,9 4,14C4,16 6,18 8,18C9,18 10,18 11,17C11,17 11.32,19 9,22H15C13,19 13,17 13,17C14,18 15,18 16,18C18,18 20,16 20,14C20,9 15,7 12,2Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:startX="4.0"
+                    android:startY="2.012"
+                    android:endX="22.012"
+                    android:endY="20.024"
+                    android:type="linear">
+                    <item android:offset="0" android:color="#FF8D6DF1" />
+                    <item android:offset="1" android:color="#FF2063E8" />
+                </gradient>
+            </aapt:attr>
+        </path>
     </group>
 </vector>
